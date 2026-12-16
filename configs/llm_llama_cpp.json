@@ -1,0 +1,9 @@
+{
+  "planner": {
+    "backend": "llama_cpp",
+    "model_path": "/kaggle/working/m/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q4_K_M.gguf",
+    "n_ctx": 8192,
+    "n_gpu_layers": -1,
+    "retries": 2
+  }
+}
