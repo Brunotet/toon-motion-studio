@@ -1,0 +1,13 @@
+{
+  "title": "Hand-written shot list",
+  "fps": 24,
+  "style": {"body_color": "#e8607a", "accent_color": "#3d4f8f", "background": "#fbe9d0", "shade_steps": 3},
+  "shots": [
+    {"motion": "a person waves with the right hand", "duration_s": 3,
+     "camera": {"mode": "static", "start_angle_deg": 0, "distance": 4.2}},
+    {"motion": "a person dances energetically swinging both arms", "duration_s": 5,
+     "camera": {"mode": "orbit", "start_angle_deg": 0, "sweep_deg": 360, "distance": 5}},
+    {"motion": "a person walks forward", "duration_s": 4,
+     "camera": {"mode": "static", "start_angle_deg": 90, "distance": 5}}
+  ]
+}
