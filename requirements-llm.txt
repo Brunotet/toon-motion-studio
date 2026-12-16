@@ -1,0 +1,4 @@
+# Optional: in-process GGUF planner (configs/llm_llama_cpp.json). On Kaggle use the prebuilt CUDA wheel:
+#   pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu121
+llama-cpp-python
+huggingface_hub
