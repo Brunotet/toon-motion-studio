@@ -1,0 +1,80 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Unit tests
+        run: python -m unittest discover -s tests -t . -v
+
+  smoke-render:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1
+      - name: Install Blender as a Python module
+        run: pip install "bpy==4.5.3"
+      - run: python -m tms doctor
+      - name: Render the demo with the built-in toon mannequin (CPU)
+        run: python -m tms run --script examples/demo_script.txt --config configs/ci.json --out output/ci
+      - name: Verify frames
+        run: python scripts/check_output.py output/ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-video
+          path: |
+            output/ci/video.mp4
+            output/ci/render.log
+            output/ci/plan.json
+          if-no-files-found: warn
+
+  character-smoke:
+    # Experimental: retargets procedural motion onto a real rigged character. May fail until bone mapping is tuned.
+    needs: smoke-render
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1
+      - run: pip install "bpy==4.5.3"
+      - run: python scripts/fetch_character.py --preset cesium_man
+      - name: Render with a real rigged character
+        run: python -m tms run --text "She dances." --config configs/ci.json --character characters/CesiumMan.glb --out output/char
+      - run: python scripts/check_output.py output/char
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: character-video
+          path: |
+            output/char/video.mp4
+            output/char/render.log
+          if-no-files-found: warn
