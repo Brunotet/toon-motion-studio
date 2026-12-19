@@ -79,13 +79,13 @@ jobs:
       - run: python scripts/fetch_character.py --preset cesium_man
       - name: Render with a real rigged character
         run: python -m tms run --text "She dances." --config configs/ci.json --character characters/CesiumMan.glb --out output/char
+      - name: Character diagnostics from the render log
+        if: always()
+        run: grep "tms-blender" output/char/render.log | cut -c1-400 | tail -n 60 || true
       - run: python scripts/check_output.py output/char
       - name: ASCII preview of rendered frames
         continue-on-error: true
         run: python scripts/ascii_preview.py output/char
-      - name: Show render log on failure
-        if: failure()
-        run: tail -n 120 output/char/render.log || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
