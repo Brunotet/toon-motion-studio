@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   unit:
     runs-on: ubuntu-latest
@@ -38,6 +42,9 @@ jobs:
         run: python -m tms run --script examples/demo_script.txt --config configs/ci.json --out output/ci
       - name: Verify frames
         run: python scripts/check_output.py output/ci
+      - name: Show render log on failure
+        if: failure()
+        run: tail -n 120 output/ci/render.log || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -70,6 +77,9 @@ jobs:
       - name: Render with a real rigged character
         run: python -m tms run --text "She dances." --config configs/ci.json --character characters/CesiumMan.glb --out output/char
       - run: python scripts/check_output.py output/char
+      - name: Show render log on failure
+        if: failure()
+        run: tail -n 120 output/char/render.log || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
