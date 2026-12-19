@@ -42,6 +42,9 @@ jobs:
         run: python -m tms run --script examples/demo_script.txt --config configs/ci.json --out output/ci
       - name: Verify frames
         run: python scripts/check_output.py output/ci
+      - name: ASCII preview of rendered frames
+        continue-on-error: true
+        run: python scripts/ascii_preview.py output/ci
       - name: Show render log on failure
         if: failure()
         run: tail -n 120 output/ci/render.log || true
@@ -77,6 +80,9 @@ jobs:
       - name: Render with a real rigged character
         run: python -m tms run --text "She dances." --config configs/ci.json --character characters/CesiumMan.glb --out output/char
       - run: python scripts/check_output.py output/char
+      - name: ASCII preview of rendered frames
+        continue-on-error: true
+        run: python scripts/ascii_preview.py output/char
       - name: Show render log on failure
         if: failure()
         run: tail -n 120 output/char/render.log || true
