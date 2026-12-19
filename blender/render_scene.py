@@ -28,6 +28,10 @@ def log(msg):
     print(f"[tms-blender] {msg}", flush=True)
 
 
+def fmt(v):
+    return tuple(round(float(x), 3) for x in v)
+
+
 def srgb_to_linear(c):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
@@ -132,7 +136,7 @@ def setup_outline(scene, st, chars):
 
 def make_camera(scene):
     cam_data = bpy.data.cameras.new("TMS_Cam")
-    cam_data.lens = 50
+    cam_data.lens = 35          # wide enough to keep a 1.7 m character fully in frame at 4-6 m
     cam_data.clip_start, cam_data.clip_end = 0.05, 200
     cam = bpy.data.objects.new("TMS_Cam", cam_data)
     target = bpy.data.objects.new("TMS_Target", None)
@@ -427,6 +431,9 @@ class Retargeter:
         self.k = 1.0
         self.s_ground = 0.0
         self.s_hips0 = Vector((0, 0, 0))
+        self.last_max_angle = 0.0
+        log(f"retarget: target hips bone {self.hips_t}, rest head {fmt(self.t_head_rest)}, "
+            f"ground {self.t_ground:.3f}, height {self.t_h:.3f}, bones in order {len(self.order)}")
 
     def prepare(self, frames):
         """frames: list of source float frames. Computes scale, ground and root reference."""
@@ -441,6 +448,7 @@ class Retargeter:
         self.s_ground = zmin
         self.s_hips0 = hips[0].copy()
         self.k = (self.t_h / s_h) if s_h > 1e-6 else 1.0
+        log(f"retarget: source height {s_h:.3f}, scale k={self.k:.3f}, source ground {zmin:.3f}")
         return [self._hips_target(h) for h in hips]
 
     def _hips_target(self, h):
@@ -453,6 +461,7 @@ class Retargeter:
         set_source_frame(self.scene, f)
         tb, mp = self.tgt.data.bones, {}
         twi = self.tw.inverted()
+        biggest = 0.0
         for bone in self.order:
             rest = bone.matrix_local
             if bone.parent is not None:
@@ -464,6 +473,7 @@ class Retargeter:
                 spb = self.src.pose.bones[s_name]
                 s_rot = (self.sw @ spb.matrix).to_quaternion()
                 delta = s_rot @ self.s_rest_rot[s_name].inverted()
+                biggest = max(biggest, math.degrees(delta.angle))
                 arm_rot = self.tq.inverted() @ (delta @ self.t_rest_rot[bone.name])
                 if bone.name == self.hips_t:
                     head = twi @ self._hips_target(self.sw @ spb.head)
@@ -474,6 +484,7 @@ class Retargeter:
                 pose_m = default
             mp[bone.name] = pose_m
             self.tgt.pose.bones[bone.name].matrix_basis = default.inverted() @ pose_m
+        self.last_max_angle = biggest
 
     def hips_world(self):
         return None
@@ -504,10 +515,18 @@ def import_character(path, chars, height_m):
             c.objects.unlink(o)
         chars.objects.link(o)
     bpy.context.view_layer.update()
+    log("character objects: " + ", ".join(f"{o.name}[{o.type}]" for o in new[:12]))
+    for a in arms:
+        log(f"armature {a.name}: loc={fmt(a.location)} rot={fmt(a.rotation_euler)} scale={fmt(a.scale)} "
+            f"bones={len(a.data.bones)} parent={a.parent.name if a.parent else None}")
     meshes = [o for o in new if o.type == "MESH"]
+    for m in meshes[:4]:
+        log(f"mesh {m.name}: dims={fmt(m.dimensions)} scale={fmt(m.scale)} "
+            f"parent={m.parent.name if m.parent else None} verts={len(m.data.vertices)}")
     if height_m and meshes:
         zs = [(o.matrix_world @ Vector(c)).z for o in meshes for c in o.bound_box]
         ext_z = max(zs) - min(zs)
+        log(f"character mesh height before scaling: {ext_z:.4f} (target {height_m})")
         if ext_z > 1e-6:
             s = height_m / ext_z
             if abs(s - 1.0) > 0.02:
@@ -577,7 +596,8 @@ def render_job(job):
                 if mf and os.path.isfile(mf):
                     mapping = json.load(open(mf, "r", encoding="utf-8"))
                     roles = {s: roles.get(s, "") for s in mapping}
-                log(f"retarget: mapped {len(mapping)} bones")
+                log(f"retarget: mapped {len(mapping)} bones: "
+                    + ", ".join(f"{s}->{t}" for s, t in list(mapping.items())[:30]))
                 if len(mapping) < 8 or "hips" not in roles.values():
                     raise RuntimeError(f"too few bones mapped ({len(mapping)}); provide character.mapping_file")
                 driver = Retargeter(src, tgt_arm, mapping, roles, scene)
@@ -598,6 +618,9 @@ def render_job(job):
                 final = frames_dir / f"frame_{g:06d}.png"
                 if use_file:
                     driver.pose(fsrc[i])
+                    if i in (todo[0], todo[len(todo) // 2], todo[-1]):
+                        log(f"retarget frame {i}: largest bone rotation delta {driver.last_max_angle:.1f} deg, "
+                            f"hips target {fmt(centers[i])}")
                 else:
                     set_source_frame(scene, fsrc[i])
                     driver.pose(ground)
