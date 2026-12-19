@@ -15,8 +15,8 @@ import time
 import traceback
 from pathlib import Path
 
+import bpy  # must come first: the pip `bpy` module only makes bmesh/mathutils importable after this
 import bmesh
-import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 REPO = Path(__file__).resolve().parent.parent
@@ -152,6 +152,7 @@ def make_ground(scene, st):
     mesh = bpy.data.meshes.new("TMS_Ground")
     s = 200.0
     mesh.from_pydata([(-s, -s, 0), (s, -s, 0), (s, s, 0), (-s, s, 0)], [], [(0, 1, 2, 3)])
+    mesh.update()
     obj = bpy.data.objects.new("TMS_Ground", mesh)
     scene.collection.objects.link(obj)
     mat = bpy.data.materials.new("TMS_Ground")
