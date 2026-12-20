@@ -172,7 +172,9 @@ def map_bones(src_parents: dict, tgt_parents: dict):
             mapping[sr[0]] = tr[0]
             roles[sr[0]] = "hips"
     if s.get("torso") and t.get("torso"):
-        ss, tt = s["torso"], t["torso"]
+        used = set(mapping.values())          # e.g. a root bone already taken by the hips fallback
+        ss = s["torso"]
+        tt = [x for x in t["torso"] if x not in used] or t["torso"]
         n = len(ss)
         for i, name in enumerate(ss):
             j = round(i * (len(tt) - 1) / (n - 1)) if n > 1 else 0
