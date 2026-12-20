@@ -519,7 +519,15 @@ def import_character(path, chars, height_m):
     for a in arms:
         log(f"armature {a.name}: loc={fmt(a.location)} rot={fmt(a.rotation_euler)} scale={fmt(a.scale)} "
             f"bones={len(a.data.bones)} parent={a.parent.name if a.parent else None}")
-    meshes = [o for o in new if o.type == "MESH"]
+    # The glTF importer adds helper meshes (e.g. a 2 m 'Icosphere' bone-shape): keep only skinned character meshes.
+    all_meshes = [o for o in new if o.type == "MESH"]
+    skinned = [o for o in all_meshes if o.parent in arms or any(
+        m.type == "ARMATURE" and m.object in arms for m in o.modifiers)]
+    meshes = skinned or all_meshes
+    for o in all_meshes:
+        if o not in meshes:
+            o.hide_render = True
+            log(f"hiding helper mesh {o.name} (not skinned to the character)")
     for m in meshes[:4]:
         log(f"mesh {m.name}: dims={fmt(m.dimensions)} scale={fmt(m.scale)} "
             f"parent={m.parent.name if m.parent else None} verts={len(m.data.vertices)}")
