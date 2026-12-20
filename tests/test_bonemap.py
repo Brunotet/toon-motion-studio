@@ -24,9 +24,30 @@ SMPL = {
     "right_shoulder": "right_collar", "left_elbow": "left_shoulder", "right_elbow": "right_shoulder",
     "left_wrist": "left_elbow", "right_wrist": "right_elbow",
 }
+CESIUM = {   # glTF CesiumMan-style names: no 'hips' bone, root is a torso joint
+    "Skeleton_torso_joint_1": None, "torso_joint_2": "Skeleton_torso_joint_1", "torso_joint_3": "torso_joint_2",
+    "Skeleton_neck_joint_1": "torso_joint_3", "Skeleton_neck_joint_2": "Skeleton_neck_joint_1",
+    "Skeleton_arm_joint_L__4_": "torso_joint_3", "Skeleton_arm_joint_L__3_": "Skeleton_arm_joint_L__4_",
+    "Skeleton_arm_joint_L__2_": "Skeleton_arm_joint_L__3_",
+    "Skeleton_arm_joint_R__4_": "torso_joint_3", "Skeleton_arm_joint_R__3_": "Skeleton_arm_joint_R__4_",
+    "Skeleton_arm_joint_R__2_": "Skeleton_arm_joint_R__3_",
+    "leg_joint_L_1": "Skeleton_torso_joint_1", "leg_joint_L_2": "leg_joint_L_1", "leg_joint_L_3": "leg_joint_L_2",
+    "leg_joint_R_1": "Skeleton_torso_joint_1", "leg_joint_R_2": "leg_joint_R_1", "leg_joint_R_3": "leg_joint_R_2",
+}
 
 
 class BoneMapTests(unittest.TestCase):
+    def test_root_fallback_does_not_double_map(self):
+        m, roles = bonemap.map_bones(parents_from_synth(), CESIUM)
+        self.assertEqual(m["Hips"], "Skeleton_torso_joint_1")
+        self.assertEqual(roles["Hips"], "hips")
+        self.assertEqual(m["Spine"], "torso_joint_2")
+        self.assertEqual(m["Chest"], "torso_joint_3")
+        self.assertEqual(len(set(m.values())), len(m), "no target bone mapped twice")
+        self.assertEqual(m["LeftFoot"], "leg_joint_L_3")
+        self.assertEqual(m["RightHand"], "Skeleton_arm_joint_R__2_")
+        self.assertGreaterEqual(len(m), 14)
+
     def test_tokens(self):
         self.assertEqual(bonemap.tokens("mixamorig:LeftUpLeg"), ["mixamorig", "left", "up", "leg"])
         self.assertEqual(bonemap.tokens("Spine1"), ["spine", "1"])
