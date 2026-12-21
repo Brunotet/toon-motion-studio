@@ -1,0 +1,6 @@
+{
+  "render": {"engine": "CYCLES", "width": 256, "height": 144, "samples": 4, "fps": 12},
+  "motion": {"backends": ["builtin"], "cache_dir": "output/showcase_motion_cache"},
+  "planner": {"backend": "rules"},
+  "limits": {"max_total_s": 10, "max_shots": 2}
+}
