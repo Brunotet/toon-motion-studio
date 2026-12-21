@@ -1,0 +1,10 @@
+{
+  "title": "Showcase: front, side, back, side",
+  "fps": 12,
+  "style": {"outline_px": 1.2, "shade_steps": 3},
+  "shots": [
+    {"id": "spin", "motion": "a person dances energetically swinging both arms", "duration_s": 4,
+     "camera": {"mode": "orbit", "start_angle_deg": 0, "sweep_deg": 360, "distance": 5.5,
+                "height": 1.5, "target_height": 0.95}}
+  ]
+}
