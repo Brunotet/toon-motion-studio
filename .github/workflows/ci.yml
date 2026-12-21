@@ -45,6 +45,10 @@ jobs:
       - name: ASCII preview of rendered frames
         continue-on-error: true
         run: python scripts/ascii_preview.py output/ci
+      - name: Showcase contact sheet (front, side, back, side)
+        run: |
+          python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --out output/showcase
+          python scripts/showcase.py output/showcase --name mannequin
       - name: Show render log on failure
         if: failure()
         run: tail -n 120 output/ci/render.log || true
@@ -56,6 +60,8 @@ jobs:
             output/ci/video.mp4
             output/ci/render.log
             output/ci/plan.json
+            output/showcase/sheet.png
+            output/showcase/video.mp4
           if-no-files-found: warn
 
   character-smoke:
@@ -86,6 +92,10 @@ jobs:
       - name: ASCII preview of rendered frames
         continue-on-error: true
         run: python scripts/ascii_preview.py output/char
+      - name: Showcase contact sheet with the real character
+        run: |
+          python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --character characters/CesiumMan.glb --out output/showchar
+          python scripts/showcase.py output/showchar --name character
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -93,4 +103,6 @@ jobs:
           path: |
             output/char/video.mp4
             output/char/render.log
+            output/showchar/sheet.png
+            output/showchar/video.mp4
           if-no-files-found: warn
