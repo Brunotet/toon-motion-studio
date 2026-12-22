@@ -35,7 +35,7 @@ def pick_frames(job: dict, views: list) -> list:
     return picks
 
 
-def build_sheet(frames: list, out_png: Path) -> None:
+def build_sheet(frames: list, out_png: Path, colors: int = 20) -> None:
     ff = shutil.which("ffmpeg")
     if not ff:
         raise SystemExit("ffmpeg not found")
@@ -44,9 +44,9 @@ def build_sheet(frames: list, out_png: Path) -> None:
     for f in frames:
         cmd += ["-i", str(f)]
     inputs = "".join(f"[{i}]" for i in range(n))
-    graph = (f"{inputs}hstack=inputs={n},split[a][b];[a]palettegen=max_colors=32[p];"
+    graph = (f"{inputs}hstack=inputs={n},split[a][b];[a]palettegen=max_colors={colors}[p];"
              f"[b][p]paletteuse=dither=none")
-    cmd += ["-filter_complex", graph, "-frames:v", "1", str(out_png)]
+    cmd += ["-filter_complex", graph, "-frames:v", "1", "-compression_level", "9", str(out_png)]
     subprocess.run(cmd, check=True)
 
 
