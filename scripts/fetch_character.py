@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch a rigged character into characters/ (binary assets stay out of git).
 
-  python scripts/fetch_character.py --preset cesium_man
+  python scripts/fetch_character.py --preset robot
   python scripts/fetch_character.py --url https://example.com/Hero.glb
   python scripts/fetch_character.py --url https://example.com/pack.zip --pick Regular
   python scripts/fetch_character.py --from-dir /kaggle/input/my-characters --pick Superhero
@@ -31,6 +31,18 @@ PRESETS = {
         "file": "CesiumMan.glb",
         "credit": "CesiumMan (c) 2017 Cesium, CC BY 4.0 (with trademark limitations): keep this credit if you publish.",
         "note": "Plain test rig. Good for proving the pipeline, not for looks.",
+    },
+    "robot": {
+        "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
+        "file": "RobotExpressive.glb",
+        "credit": "RobotExpressive by Tomas Laulhe (modifications by Don McCurdy), CC0 1.0, via the three.js examples.",
+        "note": "Cartoon robot, CC0. Small and stylised: a good toon candidate.",
+    },
+    "xbot": {
+        "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Xbot.glb",
+        "file": "Xbot.glb",
+        "credit": "Xbot: Mixamo (Adobe) character, fetched from the three.js examples. Check Mixamo's terms before redistributing.",
+        "note": "Mixamo-rigged humanoid robot. Check Mixamo's terms before publishing it.",
     },
 }
 
