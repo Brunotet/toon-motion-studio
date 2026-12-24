@@ -45,10 +45,12 @@ jobs:
       - name: ASCII preview of rendered frames
         continue-on-error: true
         run: python scripts/ascii_preview.py output/ci
-      - name: Showcase contact sheet (front, side, back, side)
+      - name: Showcase spin with the toon mannequin (video)
         run: |
           python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --out output/showcase
-          python scripts/showcase.py output/showcase --name mannequin
+          ffmpeg -loglevel error -y -framerate 12 -i output/showcase/frames/frame_%06d.png -c:v libx264 -preset veryslow -tune animation -crf 30 -pix_fmt yuv420p -movflags +faststart output/showcase/preview.mp4
+          python scripts/ascii_preview.py output/showcase --cols 48 | head -n 60
+          python scripts/b64dump.py output/showcase/preview.mp4 mannequin_video
       - name: Show render log on failure
         if: failure()
         run: tail -n 120 output/ci/render.log || true
@@ -60,12 +62,11 @@ jobs:
             output/ci/video.mp4
             output/ci/render.log
             output/ci/plan.json
-            output/showcase/sheet.png
-            output/showcase/video.mp4
+            output/showcase/preview.mp4
           if-no-files-found: warn
 
   character-smoke:
-    # Experimental: retargets procedural motion onto a real rigged character. May fail until bone mapping is tuned.
+    # Experimental: retargets procedural motion onto real rigged characters.
     needs: smoke-render
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -85,17 +86,28 @@ jobs:
       - run: python scripts/fetch_character.py --preset cesium_man
       - name: Render with a real rigged character
         run: python -m tms run --text "She dances." --config configs/ci.json --character characters/CesiumMan.glb --out output/char
-      - name: Character diagnostics from the render log
-        if: always()
-        run: grep "tms-blender" output/char/render.log | cut -c1-400 | tail -n 60 || true
       - run: python scripts/check_output.py output/char
-      - name: ASCII preview of rendered frames
+      - name: Fetch cartoon robot and Xbot
         continue-on-error: true
-        run: python scripts/ascii_preview.py output/char
-      - name: Showcase contact sheet with the real character
         run: |
-          python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --character characters/CesiumMan.glb --out output/showchar
-          python scripts/showcase.py output/showchar --name character
+          python scripts/fetch_character.py --preset robot
+          python scripts/fetch_character.py --preset xbot
+      - name: Showcase video, cartoon robot
+        continue-on-error: true
+        run: |
+          python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --character characters/RobotExpressive.glb --out output/show_robot
+          grep "tms-blender" output/show_robot/render.log | cut -c1-300 | head -n 14
+          ffmpeg -loglevel error -y -framerate 12 -i output/show_robot/frames/frame_%06d.png -c:v libx264 -preset veryslow -tune animation -crf 30 -pix_fmt yuv420p -movflags +faststart output/show_robot/preview.mp4
+          python scripts/ascii_preview.py output/show_robot --cols 48 | head -n 60
+          python scripts/b64dump.py output/show_robot/preview.mp4 robot_video
+      - name: Showcase video, Xbot
+        continue-on-error: true
+        run: |
+          python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --character characters/Xbot.glb --out output/show_xbot
+          grep "tms-blender" output/show_xbot/render.log | cut -c1-300 | head -n 14
+          ffmpeg -loglevel error -y -framerate 12 -i output/show_xbot/frames/frame_%06d.png -c:v libx264 -preset veryslow -tune animation -crf 30 -pix_fmt yuv420p -movflags +faststart output/show_xbot/preview.mp4
+          python scripts/ascii_preview.py output/show_xbot --cols 48 | head -n 60
+          python scripts/b64dump.py output/show_xbot/preview.mp4 xbot_video
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -103,6 +115,6 @@ jobs:
           path: |
             output/char/video.mp4
             output/char/render.log
-            output/showchar/sheet.png
-            output/showchar/video.mp4
+            output/show_robot/preview.mp4
+            output/show_xbot/preview.mp4
           if-no-files-found: warn
