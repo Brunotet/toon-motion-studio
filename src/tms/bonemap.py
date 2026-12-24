@@ -9,9 +9,9 @@ from __future__ import annotations
 import re
 
 STYLE_RADIUS = {
-    "pelvis": 0.11, "torso": 0.10, "neck": 0.04, "clavicle": 0.035, "upper_arm": 0.04,
-    "forearm": 0.035, "hand": 0.04, "thigh": 0.07, "shin": 0.05, "foot": 0.045,
-    "finger": 0.012, "default": 0.045,
+    "pelvis": 0.13, "torso": 0.12, "neck": 0.05, "clavicle": 0.05, "upper_arm": 0.052,
+    "forearm": 0.046, "hand": 0.058, "thigh": 0.085, "shin": 0.065, "foot": 0.062,
+    "finger": 0.014, "default": 0.055,
 }
 STYLE_MATERIAL = {
     "pelvis": "accent", "thigh": "accent", "shin": "accent", "foot": "accent",
