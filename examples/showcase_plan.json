@@ -3,8 +3,8 @@
   "fps": 12,
   "style": {"outline_px": 1.2, "shade_steps": 3},
   "shots": [
-    {"id": "spin", "motion": "a person dances energetically swinging both arms", "duration_s": 4,
-     "camera": {"mode": "orbit", "start_angle_deg": 0, "sweep_deg": 360, "distance": 5.5,
-                "height": 1.5, "target_height": 0.95}}
+    {"id": "spin", "motion": "a person dances energetically swinging both arms", "duration_s": 3,
+     "camera": {"mode": "orbit", "start_angle_deg": 0, "sweep_deg": 360, "distance": 4.0,
+                "height": 1.3, "target_height": 0.9}}
   ]
 }
