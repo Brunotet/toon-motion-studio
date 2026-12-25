@@ -48,8 +48,7 @@ jobs:
       - name: Showcase spin with the toon mannequin (video)
         run: |
           python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --out output/showcase
-          ffmpeg -loglevel error -y -framerate 12 -i output/showcase/frames/frame_%06d.png -c:v libx264 -preset veryslow -tune animation -crf 30 -pix_fmt yuv420p -movflags +faststart output/showcase/preview.mp4
-          python scripts/ascii_preview.py output/showcase --cols 48 | head -n 60
+          ffmpeg -loglevel error -y -framerate 12 -i output/showcase/frames/frame_%06d.png -c:v libx264 -preset veryslow -tune animation -crf 35 -pix_fmt yuv420p -movflags +faststart output/showcase/preview.mp4
           python scripts/b64dump.py output/showcase/preview.mp4 mannequin_video
       - name: Show render log on failure
         if: failure()
@@ -96,17 +95,13 @@ jobs:
         continue-on-error: true
         run: |
           python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --character characters/RobotExpressive.glb --out output/show_robot
-          grep "tms-blender" output/show_robot/render.log | cut -c1-300 | head -n 14
-          ffmpeg -loglevel error -y -framerate 12 -i output/show_robot/frames/frame_%06d.png -c:v libx264 -preset veryslow -tune animation -crf 30 -pix_fmt yuv420p -movflags +faststart output/show_robot/preview.mp4
-          python scripts/ascii_preview.py output/show_robot --cols 48 | head -n 60
+          ffmpeg -loglevel error -y -framerate 12 -i output/show_robot/frames/frame_%06d.png -c:v libx264 -preset veryslow -tune animation -crf 35 -pix_fmt yuv420p -movflags +faststart output/show_robot/preview.mp4
           python scripts/b64dump.py output/show_robot/preview.mp4 robot_video
       - name: Showcase video, Xbot
         continue-on-error: true
         run: |
           python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --character characters/Xbot.glb --out output/show_xbot
-          grep "tms-blender" output/show_xbot/render.log | cut -c1-300 | head -n 14
-          ffmpeg -loglevel error -y -framerate 12 -i output/show_xbot/frames/frame_%06d.png -c:v libx264 -preset veryslow -tune animation -crf 30 -pix_fmt yuv420p -movflags +faststart output/show_xbot/preview.mp4
-          python scripts/ascii_preview.py output/show_xbot --cols 48 | head -n 60
+          ffmpeg -loglevel error -y -framerate 12 -i output/show_xbot/frames/frame_%06d.png -c:v libx264 -preset veryslow -tune animation -crf 35 -pix_fmt yuv420p -movflags +faststart output/show_xbot/preview.mp4
           python scripts/b64dump.py output/show_xbot/preview.mp4 xbot_video
       - uses: actions/upload-artifact@v4
         if: always()
