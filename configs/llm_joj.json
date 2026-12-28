@@ -1,0 +1,3 @@
+{
+  "planner": {"backend": "openai", "url_env": "JOJ_URL", "api_key_env": "JOJ_API_KEY", "model": "joj-3d", "retries": 1}
+}
