@@ -20,6 +20,43 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -t . -v
 
+  anime:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1
+      - run: pip install "bpy==4.5.3"
+      - name: Anime character with a motion-capture dance
+        run: |
+          python scripts/fetch_character.py --preset anime
+          python scripts/get_mocap.py --clip 05_02 --start 2 --seconds 5 --tags dance --out output/mocap
+          python -m tms run --plan examples/anime_plan.json --config configs/anime.json --character characters/AnimeSample.vrm --out output/anime
+          grep -E "vrm|retarget|toonify|outline|failed|Error" output/anime/render.log | cut -c1-600 | head -n 30 || true
+          ffmpeg -loglevel error -y -framerate 12 -i output/anime/frames/frame_%06d.png -c:v libx264 -preset slow -tune animation -crf 20 -pix_fmt yuv420p -movflags +faststart output/anime/preview.mp4
+          ffmpeg -loglevel error -y -framerate 12 -i output/anime/frames/frame_%06d.png -vf scale=480:270:flags=lanczos -c:v libaom-av1 -crf 52 -b:v 0 -cpu-used 3 -pix_fmt yuv420p -movflags +faststart output/anime/tiny.mp4
+          python scripts/b64dump.py output/anime/tiny.mp4 anime_video
+      - name: Show render log on failure
+        if: failure()
+        run: tail -n 80 output/anime/render.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anime-video
+          path: |
+            output/anime/preview.mp4
+            output/anime/render.log
+          if-no-files-found: warn
+
   smoke-render:
     needs: unit
     runs-on: ubuntu-latest
@@ -45,15 +82,9 @@ jobs:
       - name: ASCII preview of rendered frames
         continue-on-error: true
         run: python scripts/ascii_preview.py output/ci
-      - name: Showcase spin with the toon mannequin (video)
-        run: |
-          python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --out output/showcase
-          ffmpeg -loglevel error -y -framerate 12 -i output/showcase/frames/frame_%06d.png -c:v libx264 -preset slow -tune animation -crf 20 -pix_fmt yuv420p -movflags +faststart output/showcase/preview.mp4
-          ffmpeg -loglevel error -y -framerate 12 -i output/showcase/frames/frame_%06d.png -c:v libaom-av1 -crf 50 -b:v 0 -cpu-used 3 -pix_fmt yuv420p -movflags +faststart output/showcase/tiny.mp4
-          python scripts/b64dump.py output/showcase/tiny.mp4 mannequin_video
       - name: Show render log on failure
         if: failure()
-        run: tail -n 120 output/ci/render.log output/showcase/render.log || true
+        run: tail -n 120 output/ci/render.log || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -62,7 +93,6 @@ jobs:
             output/ci/video.mp4
             output/ci/render.log
             output/ci/plan.json
-            output/showcase/preview.mp4
           if-no-files-found: warn
 
   character-smoke:
@@ -87,24 +117,6 @@ jobs:
       - name: Render with a real rigged character
         run: python -m tms run --text "She dances." --config configs/ci.json --character characters/CesiumMan.glb --out output/char
       - run: python scripts/check_output.py output/char
-      - name: Fetch cartoon robot and Xbot
-        continue-on-error: true
-        run: |
-          python scripts/fetch_character.py --preset robot
-          python scripts/fetch_character.py --preset xbot
-      - name: Showcase video, cartoon robot
-        continue-on-error: true
-        run: |
-          python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --character characters/RobotExpressive.glb --out output/show_robot
-          grep -E "bones|retarget|hiding" output/show_robot/render.log | head -n 20 || true
-          ffmpeg -loglevel error -y -framerate 12 -i output/show_robot/frames/frame_%06d.png -c:v libx264 -preset slow -tune animation -crf 20 -pix_fmt yuv420p -movflags +faststart output/show_robot/preview.mp4
-          ffmpeg -loglevel error -y -framerate 12 -i output/show_robot/frames/frame_%06d.png -c:v libaom-av1 -crf 52 -b:v 0 -cpu-used 3 -pix_fmt yuv420p -movflags +faststart output/show_robot/tiny.mp4
-          python scripts/b64dump.py output/show_robot/tiny.mp4 robot_video
-      - name: Showcase video, Xbot
-        continue-on-error: true
-        run: |
-          python -m tms run --plan examples/showcase_plan.json --config configs/showcase.json --character characters/Xbot.glb --out output/show_xbot
-          ffmpeg -loglevel error -y -framerate 12 -i output/show_xbot/frames/frame_%06d.png -c:v libx264 -preset slow -tune animation -crf 20 -pix_fmt yuv420p -movflags +faststart output/show_xbot/preview.mp4
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -112,7 +124,4 @@ jobs:
           path: |
             output/char/video.mp4
             output/char/render.log
-            output/show_robot/preview.mp4
-            output/show_robot/render.log
-            output/show_xbot/preview.mp4
           if-no-files-found: warn
