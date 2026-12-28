@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from pathlib import Path
 
 DEFAULTS = {
@@ -44,4 +45,9 @@ def load_config(path=None, overrides: dict | None = None) -> dict:
             raise ValueError(f"config {p} is not valid JSON: {e}") from e
     if overrides:
         cfg = _merge(cfg, overrides)
+    planner = cfg.get("planner", {})
+    for key in ("url", "api_key"):      # "url_env"/"api_key_env" keep private endpoints out of the repo
+        name = planner.get(key + "_env")
+        if name and os.environ.get(name):
+            planner[key] = os.environ[name]
     return cfg
