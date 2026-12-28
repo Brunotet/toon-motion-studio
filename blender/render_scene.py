@@ -23,6 +23,22 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 from tms import bonemap, timing  # noqa: E402
 
+HEAD_R = 0.15   # big head reads as a cartoon character, not a mannequin
+CHUNK = 1.15    # limb thickness multiplier
+
+# (name, material, outlined, (toward left, toward front, up), radii), all in head radii
+FACE_PARTS = [
+    ("hair", "hair", True, (0.0, -0.16, 0.22), (1.08, 1.08, 1.0)),
+    ("tail", "hair", True, (0.0, -1.25, -0.15), (0.32, 0.34, 0.70)),
+    ("eye_l", "eye", False, (0.34, 0.89, -0.04), (0.13, 0.09, 0.21)),
+    ("eye_r", "eye", False, (-0.34, 0.89, -0.04), (0.13, 0.09, 0.21)),
+    ("glint_l", "glint", False, (0.38, 0.97, 0.05), (0.045, 0.03, 0.06)),
+    ("glint_r", "glint", False, (-0.30, 0.97, 0.05), (0.045, 0.03, 0.06)),
+    ("cheek_l", "cheek", False, (0.58, 0.71, -0.28), (0.13, 0.07, 0.07)),
+    ("cheek_r", "cheek", False, (-0.58, 0.71, -0.28), (0.13, 0.07, 0.07)),
+    ("mouth", "eye", False, (0.0, 0.87, -0.42), (0.17, 0.07, 0.05)),
+]
+
 
 def log(msg):
     print(f"[tms-blender] {msg}", flush=True)
@@ -150,24 +166,40 @@ def make_camera(scene):
     return cam, target
 
 
+def flat_material(name, rgba):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = rgba
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    nt.links.new(em.outputs[0], out.inputs["Surface"])
+    return mat
+
+
 def make_ground(scene, st):
+    """Ground plane plus a soft-looking contact shadow disc (returned so it can follow the character)."""
     if not st["ground"]:
-        return
+        return None
     mesh = bpy.data.meshes.new("TMS_Ground")
     s = 200.0
     mesh.from_pydata([(-s, -s, 0), (s, -s, 0), (s, s, 0), (-s, s, 0)], [], [(0, 1, 2, 3)])
     mesh.update()
     obj = bpy.data.objects.new("TMS_Ground", mesh)
     scene.collection.objects.link(obj)
-    mat = bpy.data.materials.new("TMS_Ground")
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    em = nt.nodes.new("ShaderNodeEmission")
-    em.inputs["Color"].default_value = hex_rgba(st["ground_color"])
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    nt.links.new(em.outputs[0], out.inputs["Surface"])
-    obj.data.materials.append(mat)
+    r, g, b, _ = hex_rgba(st["ground_color"])
+    obj.data.materials.append(flat_material("TMS_Ground", (r, g, b, 1)))
+
+    n = 40
+    disc = bpy.data.meshes.new("TMS_Shadow")
+    verts = [(0.38 * math.cos(2 * math.pi * i / n), 0.38 * math.sin(2 * math.pi * i / n), 0.004) for i in range(n)]
+    disc.from_pydata(verts, [], [tuple(range(n))])
+    disc.update()
+    shadow = bpy.data.objects.new("TMS_Shadow", disc)
+    scene.collection.objects.link(shadow)
+    shadow.data.materials.append(flat_material("TMS_Shadow", (r * 0.7, g * 0.68, b * 0.7, 1)))
+    return shadow
 
 
 # --------------------------------------------------------------------------- toon materials
@@ -301,7 +333,7 @@ def set_source_frame(scene, f):
 class Mannequin:
     def __init__(self, arm, scene, chars, mats):
         self.arm, self.scene, self.chars = arm, scene, chars
-        self.segments, self.objs = [], []
+        self.segments, self.objs, self.face_parts, self.lateral = [], [], [], None
         mesh = bpy.data.meshes.new("TMS_Sphere")
         bm = bmesh.new()
         bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=14, radius=1.0)
@@ -314,7 +346,7 @@ class Mannequin:
         def add(kind, a, b, style):
             if style == "skip":
                 return
-            self._new(kind, a, b, bonemap.bone_radius(style), mats[bonemap.style_material(style)])
+            self._new(kind, a, b, bonemap.bone_radius(style) * CHUNK, mats[bonemap.style_material(style)])
 
         bones = arm.data.bones
         root_name = next((b.name for b in bones if b.parent is None), None)
@@ -328,16 +360,50 @@ class Mannequin:
         head = next((b for b in bones if "head" in bonemap._joined(b.name)
                      and "end" not in bonemap.tokens(b.name)), None)
         if head is not None and head.parent is not None:
-            self._new("head", head.parent.name, head.name, 0.10, mats["skin"])
+            self._new("head", head.parent.name, head.name, HEAD_R, mats["skin"])
+            self._add_face({b.name: (b.parent.name if b.parent else None) for b in bones}, mats)
 
-    def _new(self, kind, a, b, radius, mat):
+    def _part(self, name, mat, collection):
         data = self.mesh.copy()          # own mesh copy so each part can hold its own material
         data.materials.append(mat)
-        obj = bpy.data.objects.new(f"seg_{a}_{b}", data)
+        obj = bpy.data.objects.new(name, data)
         obj.rotation_mode = "QUATERNION"
-        self.chars.objects.link(obj)
+        collection.objects.link(obj)
         self.objs.append(obj)
+        return obj
+
+    def _new(self, kind, a, b, radius, mat):
+        obj = self._part(f"seg_{a}_{b}", mat, self.chars)
         self.segments.append({"kind": kind, "a": a, "b": b, "obj": obj, "r": radius})
+
+    def _add_face(self, parents, mats):
+        groups = bonemap._chains(parents)
+        for g in (".arm", ".leg"):
+            left, right = groups.get("L" + g), groups.get("R" + g)
+            if left and right:
+                i = min(1, len(left) - 1, len(right) - 1)
+                self.lateral = (left[i], right[i])
+                break
+        if self.lateral is None:
+            return
+        face = bpy.data.collections.get("Face")
+        if face is None:
+            face = bpy.data.collections.new("Face")   # outside Chars: no outline around tiny features
+            self.scene.collection.children.link(face)
+        for name, mat, outlined, offset, radii in FACE_PARTS:
+            obj = self._part(f"face_{name}", mats[mat], self.chars if outlined else face)
+            self.face_parts.append((obj, offset, radii))
+
+    def _head_rotation(self, up):
+        """Head frame from the body's left-right axis: local X = left, -Y = front, Z = up."""
+        pb, mw = self.arm.pose.bones, self.arm.matrix_world
+        left = (mw @ pb[self.lateral[0]].head) - (mw @ pb[self.lateral[1]].head)
+        left -= up * left.dot(up)
+        if left.length < 1e-6:
+            left = up.orthogonal()
+        left.normalize()
+        back = up.cross(left)
+        return Matrix((left, back, up)).transposed().to_quaternion()
 
     def endpoints(self, seg):
         pb = self.arm.pose.bones
@@ -354,7 +420,7 @@ class Mannequin:
         a, b = mw @ pb[seg["a"]].head, mw @ pb[seg["b"]].head
         d = (b - a)
         d = d.normalized() if d.length > 1e-6 else Vector((0, 0, 1))
-        return b + d * 0.01, b + d * 0.21
+        return b - d * (HEAD_R * 0.1), b + d * (HEAD_R * 1.9)
 
     def all_points(self):
         mw = self.arm.matrix_world
@@ -366,21 +432,31 @@ class Mannequin:
 
     def pose(self, ground_shift):
         shift = Vector((0, 0, ground_shift))
+        head_frame = None
         for seg in self.segments:
             p0, p1 = self.endpoints(seg)
             d = p1 - p0
             length = d.length
             obj, r = seg["obj"], seg["r"]
+            obj.location = (p0 + p1) / 2 + shift
+            if seg["kind"] == "head" and self.lateral:
+                q = self._head_rotation(d.normalized())
+                obj.rotation_quaternion = q
+                obj.scale = (r * 0.95, r * 0.95, r)
+                head_frame = (obj.location.copy(), q, r)
+                continue
             if length > 1e-5:
                 up = "X" if abs(d.normalized().y) > 0.9 else "Y"
                 obj.rotation_quaternion = d.to_track_quat("Z", up)
             else:
                 obj.rotation_quaternion = Quaternion((1, 0, 0, 0))
-            if seg["kind"] == "head":
-                obj.scale = (r * 0.92, r * 1.02, max(r, length / 2 + 0.01))
-            else:
-                obj.scale = (r, r, max(r, length / 2 + r * 0.35))
-            obj.location = (p0 + p1) / 2 + shift
+            obj.scale = (r, r, max(r, length / 2 + r * 0.35))
+        if head_frame:
+            center, q, r = head_frame
+            for obj, (left, front, up), radii in self.face_parts:
+                obj.rotation_quaternion = q
+                obj.location = center + q @ (Vector((left, -front, up)) * r)
+                obj.scale = Vector(radii) * r
 
     def hips_world(self):
         root = next(b for b in self.arm.pose.bones if b.parent is None)
@@ -427,6 +503,9 @@ class Retargeter:
         zs = [(self.tw @ tb[t].head_local).z for t in mapping.values()]
         self.t_ground, self.t_h = min(zs), max(zs) - min(zs)
         self.order = sorted(tb, key=lambda b: len(b.parent_recursive))
+        self.follow = bonemap.followers({b.name: (b.parent.name if b.parent else None) for b in tb}, mapping)
+        if self.follow:
+            log(f"retarget: control bones riding on legs: {self.follow}")
         tgt.animation_data_clear()
         self.k = 1.0
         self.s_ground = 0.0
@@ -484,6 +563,14 @@ class Retargeter:
                 pose_m = default
             mp[bone.name] = pose_m
             self.tgt.pose.bones[bone.name].matrix_basis = default.inverted() @ pose_m
+        for name, anchor in self.follow.items():   # second pass: the anchor is now posed
+            bone, parent = tb[name], tb[name].parent
+            pose_m = mp[anchor] @ (tb[anchor].matrix_local.inverted() @ bone.matrix_local)
+            if parent is not None:
+                default = mp[parent.name] @ (parent.matrix_local.inverted() @ bone.matrix_local)
+            else:
+                default = bone.matrix_local.copy()
+            self.tgt.pose.bones[name].matrix_basis = default.inverted() @ pose_m
         self.last_max_angle = biggest
 
     def hips_world(self):
@@ -519,6 +606,7 @@ def import_character(path, chars, height_m):
     for a in arms:
         log(f"armature {a.name}: loc={fmt(a.location)} rot={fmt(a.rotation_euler)} scale={fmt(a.scale)} "
             f"bones={len(a.data.bones)} parent={a.parent.name if a.parent else None}")
+        log("bones: " + ", ".join(f"{b.name}<{b.parent.name if b.parent else '-'}" for b in a.data.bones)[:1500])
     # The glTF importer adds helper meshes (e.g. a 2 m 'Icosphere' bone-shape): keep only skinned character meshes.
     all_meshes = [o for o in new if o.type == "MESH"]
     skinned = [o for o in all_meshes if o.parent in arms or any(
@@ -559,7 +647,7 @@ def render_job(job):
     st, rcfg = job["style"], job["render"]
     setup_outline(scene, st, chars)
     cam, target = make_camera(scene)
-    make_ground(scene, st)
+    shadow = make_ground(scene, st)
     light = job.get("light_dir", [0.4, -0.6, 0.7])
     steps = st["shade_steps"]
     frames_dir = Path(job["frames_dir"])
@@ -580,7 +668,11 @@ def render_job(job):
     else:
         mats = {"body": toon_material("tms_body", st["body_color"], steps, light),
                 "accent": toon_material("tms_accent", st["accent_color"], steps, light),
-                "skin": toon_material("tms_skin", st["skin_color"], steps, light)}
+                "skin": toon_material("tms_skin", st["skin_color"], steps, light),
+                "hair": toon_material("tms_hair", st.get("hair_color", "#6b3423"), steps, light),
+                "eye": toon_material("tms_eye", "#1c1620", 1, light),
+                "glint": toon_material("tms_glint", "#ffffff", 1, light),
+                "cheek": toon_material("tms_cheek", "#f08a86", 1, light)}
 
     done = skipped = failed = 0
     for shot in job["timeline"]:
@@ -635,6 +727,8 @@ def render_job(job):
                 u = i / (n - 1) if n > 1 else 0.0
                 pos, tpos = timing.camera_position(shot["camera"], u, centers[i].x, centers[i].y, facing)
                 cam.location, target.location = Vector(pos), Vector(tpos)
+                if shadow is not None:
+                    shadow.location = (centers[i].x, centers[i].y, 0.0)
                 tmp = frames_dir / f".partial_{g:06d}"
                 scene.render.filepath = str(tmp)
                 bpy.ops.render.render(write_still=True)
