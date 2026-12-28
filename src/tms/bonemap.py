@@ -117,13 +117,13 @@ def _main_chain(members: list, parents: dict) -> list:
 
 _ARM_WORDS = ("collar", "clavicle", "shoulder", "arm", "forearm", "elbow", "wrist", "hand", "lowerarm", "upperarm")
 _LEG_WORDS = ("hip", "upleg", "upperleg", "thigh", "leg", "knee", "calf", "shin", "ankle", "foot", "toe", "toebase")
-_TORSO_WORDS = ("spine", "chest", "torso", "abdomen")
+_TORSO_WORDS = ("spine", "chest", "torso", "abdomen", "lowerback")
 
 
 def _role_group(name: str):
     n = _joined(name)
     toks = tokens(name)
-    if "end" in toks or any(w in n for w in FINGER_WORDS):
+    if "end" in toks or "hipjoint" in n or any(w in n for w in FINGER_WORDS):   # CMU 'LHipJoint' is a stub
         return None
     if any(w in n for w in ("hips", "pelvis")) or n in ("root", "hips"):
         return "hips"
