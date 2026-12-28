@@ -1,10 +1,11 @@
 {
   "title": "Showcase: front, side, back, side",
   "fps": 12,
-  "style": {"outline_px": 1.2, "shade_steps": 3},
+  "style": {"outline_px": 2.2, "shade_steps": 3, "body_color": "#2fa8a0", "accent_color": "#34407a",
+            "skin_color": "#f6c7a1"},
   "shots": [
     {"id": "spin", "motion": "a person dances energetically swinging both arms", "duration_s": 3,
-     "camera": {"mode": "orbit", "start_angle_deg": 0, "sweep_deg": 360, "distance": 4.0,
+     "camera": {"mode": "orbit", "start_angle_deg": 0, "sweep_deg": 360, "distance": 3.9,
                 "height": 1.3, "target_height": 0.9}}
   ]
 }
