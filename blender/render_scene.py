@@ -21,7 +21,7 @@ from mathutils import Matrix, Quaternion, Vector
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
-from tms import bonemap, timing  # noqa: E402
+from tms import bonemap, timing, vrm  # noqa: E402
 
 HEAD_R = 0.15   # big head reads as a cartoon character, not a mannequin
 CHUNK = 1.15    # limb thickness multiplier
@@ -72,7 +72,8 @@ def setup_scene(job):
         scene.render.engine = "CYCLES"
         scene.cycles.device = "CPU"
         scene.cycles.samples = r["samples"]
-        for attr, val in (("use_denoising", False), ("max_bounces", 0), ("filter_width", 1.0)):
+        for attr, val in (("use_denoising", False), ("max_bounces", 0), ("transparent_max_bounces", 32),
+                          ("filter_width", 1.0)):
             try:
                 setattr(scene.cycles, attr, val)
             except Exception:
@@ -125,7 +126,8 @@ def enable_addons():
             log(f"add-on {mod} not enabled: {e}")
 
 
-def setup_outline(scene, st, chars):
+def setup_outline(scene, st, chars, outer_only=False):
+    """outer_only: one clean line round the whole figure (textured anime characters draw their own detail)."""
     if not st["outline"]:
         scene.render.use_freestyle = False
         return
@@ -137,9 +139,10 @@ def setup_outline(scene, st, chars):
         vl.use_freestyle = True
         fs = vl.freestyle_settings
         ls = fs.linesets[0] if len(fs.linesets) else fs.linesets.new("outline")
-        ls.select_silhouette = True
-        ls.select_border = True
-        ls.select_crease = True
+        ls.select_silhouette = not outer_only
+        ls.select_border = not outer_only
+        ls.select_crease = not outer_only
+        ls.select_external_contour = outer_only
         ls.select_by_collection = True
         ls.collection = chars
         if ls.linestyle is None:
@@ -207,7 +210,7 @@ RAMPS = {1: [(0.0, 1.0)], 2: [(0.0, 0.62), (0.45, 1.0)], 3: [(0.0, 0.45), (0.3, 
          4: [(0.0, 0.38), (0.25, 0.60), (0.5, 0.80), (0.7, 1.0)]}
 
 
-def _toon_nodes(mat, steps, light_dir, base_rgba=None, base_socket=None):
+def _toon_nodes(mat, steps, light_dir, base_rgba=None, base_socket=None, alpha_socket=None):
     mat.use_nodes = True
     nt = mat.node_tree
     nodes, links = nt.nodes, nt.links
@@ -246,8 +249,20 @@ def _toon_nodes(mat, steps, light_dir, base_rgba=None, base_socket=None):
         mix.inputs[7].default_value = base_rgba or (0.8, 0.8, 0.8, 1)
     em = nodes.new("ShaderNodeEmission")
     links.new(mix.outputs[2], em.inputs["Color"])
+    surface = em.outputs[0]
+    if alpha_socket is not None:       # cut-out hair, lashes, eyes
+        cut = nodes.new("ShaderNodeMath")
+        cut.operation = "GREATER_THAN"
+        links.new(alpha_socket, cut.inputs[0])
+        cut.inputs[1].default_value = 0.5
+        clear = nodes.new("ShaderNodeBsdfTransparent")
+        blend = nodes.new("ShaderNodeMixShader")
+        links.new(cut.outputs[0], blend.inputs[0])
+        links.new(clear.outputs[0], blend.inputs[1])
+        links.new(surface, blend.inputs[2])
+        surface = blend.outputs[0]
     out = nodes.new("ShaderNodeOutputMaterial")
-    links.new(em.outputs[0], out.inputs["Surface"])
+    links.new(surface, out.inputs["Surface"])
     for n in nodes:
         if n.type == "OUTPUT_MATERIAL" and n is not out:
             n.is_active_output = False
@@ -260,7 +275,7 @@ def toon_material(name, hex_color, steps, light_dir):
     return mat
 
 
-def convert_existing_materials(objs, steps, light_dir):
+def convert_existing_materials(objs, steps, light_dir, alpha_modes=None):
     done = set()
     for o in objs:
         if o.type != "MESH":
@@ -272,15 +287,24 @@ def convert_existing_materials(objs, steps, light_dir):
             done.add(mat.name)
             try:
                 mat.use_nodes = True
-                socket, color = None, (0.8, 0.8, 0.8, 1)
-                bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+                socket, alpha, color = None, None, (0.8, 0.8, 0.8, 1)
+                nodes = mat.node_tree.nodes
+                bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
+                tex = next((n for n in nodes if n.type == "TEX_IMAGE" and n.image), None)
                 if bsdf is not None:
                     inp = bsdf.inputs["Base Color"]
                     if inp.is_linked:
                         socket = inp.links[0].from_socket
                     else:
                         color = tuple(inp.default_value)
-                _toon_nodes(mat, steps, light_dir, base_rgba=color, base_socket=socket)
+                    a = bsdf.inputs.get("Alpha")
+                    if a is not None and a.is_linked:
+                        alpha = a.links[0].from_socket
+                elif tex is not None:          # unlit materials (common in VRM) have no Principled node
+                    socket = tex.outputs["Color"]
+                    if (alpha_modes or {}).get(mat.name, "OPAQUE") != "OPAQUE":
+                        alpha = tex.outputs["Alpha"]
+                _toon_nodes(mat, steps, light_dir, base_rgba=color, base_socket=socket, alpha_socket=alpha)
             except Exception as e:
                 log(f"could not toonify material {mat.name}: {e}")
 
@@ -472,7 +496,7 @@ class Mannequin:
             bpy.data.meshes.remove(self.mesh)
 
 
-# --------------------------------------------------------------------------- retarget (experimental)
+# --------------------------------------------------------------------------- retarget
 class Retargeter:
     """Rest-pose-delta retarget of a BVH armature onto a rigged character armature."""
 
@@ -503,6 +527,8 @@ class Retargeter:
         zs = [(self.tw @ tb[t].head_local).z for t in mapping.values()]
         self.t_ground, self.t_h = min(zs), max(zs) - min(zs)
         self.order = sorted(tb, key=lambda b: len(b.parent_recursive))
+        self.fix = self._rest_alignment()
+        self.heading = Quaternion((1, 0, 0, 0))
         self.follow = bonemap.followers({b.name: (b.parent.name if b.parent else None) for b in tb}, mapping)
         if self.follow:
             log(f"retarget: control bones riding on legs: {self.follow}")
@@ -514,16 +540,45 @@ class Retargeter:
         log(f"retarget: target hips bone {self.hips_t}, rest head {fmt(self.t_head_rest)}, "
             f"ground {self.t_ground:.3f}, height {self.t_h:.3f}, bones in order {len(self.order)}")
 
+    def _rest_alignment(self):
+        """Per limb bone: the rotation that points the target's rest bone the way the source's rest bone points.
+
+        Without it, a T-pose source on an A-pose character leaves every arm angle wrong by the difference.
+        """
+        sb, tb, fix = self.src.data.bones, self.tgt.data.bones, {}
+        for side in "LR":
+            for kind in ("arm", "leg"):
+                chain = sorted((s for s, r in self.roles.items() if r.startswith(f"{side}.{kind}")),
+                               key=lambda s: len(sb[s].parent_recursive))
+                chain = chain[-3:] if kind == "arm" else chain[:3]
+                last = None
+                for a, b in zip(chain, chain[1:]):
+                    ds = (self.sw @ sb[b].head_local) - (self.sw @ sb[a].head_local)
+                    dt = (self.tw @ tb[self.map[b]].head_local) - (self.tw @ tb[self.map[a]].head_local)
+                    if ds.length > 1e-6 and dt.length > 1e-6:
+                        last = dt.normalized().rotation_difference(ds.normalized())
+                        fix[a] = last
+                if last is not None and (kind == "arm" or len(chain) < 3):
+                    fix[chain[-1]] = last      # hands keep the forearm's correction
+        log("retarget rest correction (deg): "
+            + ", ".join(f"{s}={math.degrees(q.angle):.0f}" for s, q in fix.items()))
+        return fix
+
     def prepare(self, frames):
-        """frames: list of source float frames. Computes scale, ground and root reference."""
+        """frames: list of source float frames. Computes heading, scale, ground and root reference."""
         zmin, hips = 1e9, []
         for idx, f in enumerate(frames):
             set_source_frame(self.scene, f)
             heads = [(self.sw @ self.src.pose.bones[s].head) for s in self.map]
             zmin = min(zmin, min(v.z for v in heads))
             hips.append(self.sw @ self.src.pose.bones[self.hips_s].head)
-            if idx == 0:
-                s_h = max(v.z for v in heads) - min(v.z for v in heads)
+            if idx == 0:      # turn the whole clip so the performer starts facing the camera
+                pb = self.src.pose.bones[self.hips_s]
+                turn = (self.sw @ pb.matrix).to_quaternion() @ self.s_rest_rot[self.hips_s].inverted()
+                fwd = turn @ Vector((0, -1, 0))
+                self.heading = Quaternion((0, 0, 1), -math.atan2(fwd.x, -fwd.y))
+        rest = [(self.sw @ self.src.data.bones[s].head_local).z for s in self.map]
+        s_h = max(rest) - min(rest)
         self.s_ground = zmin
         self.s_hips0 = hips[0].copy()
         self.k = (self.t_h / s_h) if s_h > 1e-6 else 1.0
@@ -531,8 +586,9 @@ class Retargeter:
         return [self._hips_target(h) for h in hips]
 
     def _hips_target(self, h):
-        x = self.t_head_rest.x + (h.x - self.s_hips0.x) * self.k
-        y = self.t_head_rest.y + (h.y - self.s_hips0.y) * self.k
+        d = self.heading @ Vector((h.x - self.s_hips0.x, h.y - self.s_hips0.y, 0.0))
+        x = self.t_head_rest.x + d.x * self.k
+        y = self.t_head_rest.y + d.y * self.k
         z = self.t_ground + (h.z - self.s_ground) * self.k
         return Vector((x, y, z))
 
@@ -551,9 +607,10 @@ class Retargeter:
             if s_name is not None:
                 spb = self.src.pose.bones[s_name]
                 s_rot = (self.sw @ spb.matrix).to_quaternion()
-                delta = s_rot @ self.s_rest_rot[s_name].inverted()
+                delta = self.heading @ (s_rot @ self.s_rest_rot[s_name].inverted())
                 biggest = max(biggest, math.degrees(delta.angle))
-                arm_rot = self.tq.inverted() @ (delta @ self.t_rest_rot[bone.name])
+                aligned = self.fix.get(s_name, Quaternion()) @ self.t_rest_rot[bone.name]
+                arm_rot = self.tq.inverted() @ (delta @ aligned)
                 if bone.name == self.hips_t:
                     head = twi @ self._hips_target(self.sw @ spb.head)
                 else:
@@ -645,25 +702,35 @@ def render_job(job):
     scene, chars = setup_scene(job)
     enable_addons()
     st, rcfg = job["style"], job["render"]
-    setup_outline(scene, st, chars)
+    char_cfg = job["character"]
+    use_file = char_cfg.get("source") == "file" and char_cfg.get("path")
+    is_vrm = bool(use_file) and str(char_cfg["path"]).lower().endswith(".vrm")
+    vrm_bones, alpha_modes = {}, {}
+    if is_vrm:
+        try:
+            doc = vrm.read_gltf_json(char_cfg["path"])
+            vrm_bones = vrm.humanoid_bones(doc)
+            alpha_modes = {m.get("name"): m.get("alphaMode", "OPAQUE") for m in doc.get("materials", [])}
+            log(f"vrm humanoid table: {len(vrm_bones)} bones")
+        except Exception as e:
+            log(f"vrm metadata unreadable, using bone names: {e}")
+    setup_outline(scene, st, chars, outer_only=is_vrm)
     cam, target = make_camera(scene)
     shadow = make_ground(scene, st)
     light = job.get("light_dir", [0.4, -0.6, 0.7])
     steps = st["shade_steps"]
     frames_dir = Path(job["frames_dir"])
     frames_dir.mkdir(parents=True, exist_ok=True)
-    facing = float(job["character"].get("facing_yaw_deg", 0.0))
+    facing = float(char_cfg.get("facing_yaw_deg", 0.0))
     follow = job.get("camera", {}).get("follow", True)
     lo, hi = rcfg.get("start_frame"), rcfg.get("end_frame")
     fps = rcfg["fps"]
 
-    char_cfg = job["character"]
-    use_file = char_cfg.get("source") == "file" and char_cfg.get("path")
     mats = None
     tgt_arm = None
     if use_file:
         tgt_arm, new_objs = import_character(char_cfg["path"], chars, char_cfg.get("height_m"))
-        convert_existing_materials(new_objs, steps, light)
+        convert_existing_materials(new_objs, steps, light, alpha_modes)
         tgt_arm_parents = {b.name: (b.parent.name if b.parent else None) for b in tgt_arm.data.bones}
     else:
         mats = {"body": toon_material("tms_body", st["body_color"], steps, light),
@@ -691,7 +758,12 @@ def render_job(job):
             fsrc = [timing.source_frame(i, fps, shot, job.get("fit", "loop")) for i in range(n)]
             if use_file:
                 src_parents = {b.name: (b.parent.name if b.parent else None) for b in src.data.bones}
-                mapping, roles = bonemap.map_bones(src_parents, tgt_arm_parents)
+                if vrm_bones:      # the file says which bone is which: no name guessing
+                    mapping, roles = bonemap.map_bones(src_parents, vrm.canonical_parents(vrm_bones))
+                    mapping = {s: vrm_bones[t] for s, t in mapping.items() if vrm_bones[t] in tgt_arm_parents}
+                    roles = {s: roles[s] for s in mapping}
+                else:
+                    mapping, roles = bonemap.map_bones(src_parents, tgt_arm_parents)
                 mf = char_cfg.get("mapping_file")
                 if mf and os.path.isfile(mf):
                     mapping = json.load(open(mf, "r", encoding="utf-8"))
