@@ -1,0 +1,10 @@
+{
+  "title": "Anime dance",
+  "fps": 12,
+  "style": {"outline_px": 2.0, "shade_steps": 2},
+  "shots": [
+    {"id": "dance", "motion": "a person dances", "duration_s": 3,
+     "camera": {"mode": "orbit", "start_angle_deg": 0, "sweep_deg": 160, "distance": 3.5,
+                "height": 1.2, "target_height": 0.9}}
+  ]
+}
