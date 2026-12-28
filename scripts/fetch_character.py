@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch a rigged character into characters/ (binary assets stay out of git).
 
-  python scripts/fetch_character.py --preset robot
+  python scripts/fetch_character.py --preset anime
   python scripts/fetch_character.py --url https://example.com/Hero.glb
   python scripts/fetch_character.py --url https://example.com/pack.zip --pick Regular
   python scripts/fetch_character.py --from-dir /kaggle/input/my-characters --pick Superhero
@@ -26,6 +26,12 @@ OUT = ROOT / "characters"
 EXTS = (".glb", ".gltf", ".fbx", ".vrm")
 MAX_MB = 400
 PRESETS = {
+    "anime": {
+        "url": "https://raw.githubusercontent.com/pixiv/three-vrm/d381848d37a6342b9e4b0c1dc94a91e0d0b95648/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm",
+        "file": "AnimeSample.vrm",
+        "credit": "VRM1 Constraint Twist Sample (c) pixiv Inc., VRM Public License 1.0, via the three-vrm examples.",
+        "note": "Anime character. Check its VRM licence terms before publishing videos.",
+    },
     "cesium_man": {
         "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb",
         "file": "CesiumMan.glb",
