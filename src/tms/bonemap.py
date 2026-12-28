@@ -98,6 +98,23 @@ def _depth(name: str, parents: dict) -> int:
     return d
 
 
+def _ancestors(name: str, parents: dict) -> list:
+    out, p = [], parents.get(name)
+    while p and p not in out:
+        out.append(p)
+        p = parents.get(p)
+    return out
+
+
+def _main_chain(members: list, parents: dict) -> list:
+    """Drop strays (IK targets, control bones): keep the largest ancestor-connected set."""
+    inside, sets = set(members), {}
+    for m in members:
+        top = ([m] + [a for a in _ancestors(m, parents) if a in inside])[-1]
+        sets.setdefault(top, []).append(m)
+    return max(sets.values(), key=len)
+
+
 _ARM_WORDS = ("collar", "clavicle", "shoulder", "arm", "forearm", "elbow", "wrist", "hand", "lowerarm", "upperarm")
 _LEG_WORDS = ("hip", "upleg", "upperleg", "thigh", "leg", "knee", "calf", "shin", "ankle", "foot", "toe", "toebase")
 _TORSO_WORDS = ("spine", "chest", "torso", "abdomen")
@@ -134,7 +151,14 @@ def _chains(parents: dict) -> dict:
             groups.setdefault(g, []).append(name)
     for g in groups:
         groups[g].sort(key=lambda nm: _depth(nm, parents))
+        if g.startswith(("L.", "R.")):
+            groups[g] = _main_chain(groups[g], parents)
     return groups
+
+
+def _is_hand(name: str) -> bool:
+    n = _joined(name)
+    return "hand" in n or "wrist" in n
 
 
 def _align(src: list, tgt: list, from_end: bool) -> dict:
@@ -182,7 +206,27 @@ def map_bones(src_parents: dict, tgt_parents: dict):
             roles[name] = f"torso{i}"
     for side in ("L", "R"):
         if s.get(side + ".arm") and t.get(side + ".arm"):
-            add(_align(s[side + ".arm"], t[side + ".arm"], from_end=True), f"{side}.arm")
+            sa, ta = s[side + ".arm"], t[side + ".arm"]
+            forearm = any(w in _joined(x) for x in ta for w in ("forearm", "lowerarm"))
+            if forearm and not any(_is_hand(x) for x in ta):   # rig ends at the forearm
+                sa = [x for x in sa if not _is_hand(x)]
+            add(_align(sa, ta, from_end=True), f"{side}.arm")
         if s.get(side + ".leg") and t.get(side + ".leg"):
             add(_align(s[side + ".leg"], t[side + ".leg"], from_end=False), f"{side}.leg")
     return mapping, roles
+
+
+def followers(tgt_parents: dict, mapping: dict) -> dict:
+    """Foot control bones outside their leg chain: {stray foot: mapped leg bone it should ride on}."""
+    used, out = set(mapping.values()), {}
+    for name in tgt_parents:
+        side = side_of(name)
+        if name in used or not side or "foot" not in _joined(name) or "end" in tokens(name):
+            continue
+        legs = [b for b in used if _role_group(b) == side + ".leg"]
+        if not legs:
+            continue
+        anchor = max(legs, key=lambda b: _depth(b, tgt_parents))
+        if anchor not in _ancestors(name, tgt_parents):
+            out[name] = anchor
+    return out
