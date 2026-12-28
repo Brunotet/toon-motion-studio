@@ -1,0 +1,6 @@
+{
+  "render": {"engine": "CYCLES", "width": 640, "height": 360, "samples": 8, "fps": 12},
+  "motion": {"backends": ["library"], "library_dir": "output/mocap", "cache_dir": "output/anime_motion_cache"},
+  "planner": {"backend": "rules"},
+  "limits": {"max_total_s": 10, "max_shots": 2}
+}
