@@ -1,0 +1,36 @@
+name: portraits
+on:
+  push:
+    paths: ["blender/portrait.py", ".github/workflows/portraits.yml"]
+  workflow_dispatch:
+
+jobs:
+  portraits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: System libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1 > /dev/null
+      - run: pip install -q "bpy==4.5.3"
+      - name: Character cards
+        run: |
+          mkdir -p characters output/portrait
+          BASE=https://raw.githubusercontent.com/madjin/vrm-samples/e16eb187100149a315ad92c3c9968f1d5baa6c7d/vroid/stable
+          for x in A B C; do
+            curl -fsSL -o characters/AvatarSample_$x.vrm $BASE/AvatarSample_$x.vrm
+            python blender/portrait.py --character characters/AvatarSample_$x.vrm --out output/portrait/$x.png | grep -E "tms-blender\] (shape|saved|could not)"
+          done
+          ffmpeg -loglevel error -y -i output/portrait/A.png -i output/portrait/B.png -i output/portrait/C.png -filter_complex "hstack=inputs=3,scale=960:480:flags=lanczos" output/portrait/lineup.png
+          ffmpeg -loglevel error -y -i output/portrait/lineup.png -frames:v 1 -c:v libaom-av1 -still-picture 1 -crf 36 -b:v 0 -cpu-used 2 -pix_fmt yuv420p output/portrait/lineup.mp4
+          python scripts/b64dump.py output/portrait/lineup.mp4 lineup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portraits
+          path: output/portrait/
