@@ -1,0 +1,41 @@
+name: perform
+on:
+  push:
+    paths: ["blender/perform.py", ".github/workflows/perform.yml"]
+  workflow_dispatch:
+
+jobs:
+  perform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: System libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1 > /dev/null
+      - run: pip install -q "bpy==4.5.3"
+      - name: Greeting performance
+        run: |
+          mkdir -p characters output/perform
+          curl -fsSL -o characters/C.vrm https://raw.githubusercontent.com/madjin/vrm-samples/e16eb187100149a315ad92c3c9968f1d5baa6c7d/vroid/stable/AvatarSample_C.vrm
+          python blender/perform.py --character characters/C.vrm --out output/perform/frames > output/perform/render.log 2>&1 || { tail -n 30 output/perform/render.log; exit 1; }
+          grep "tms-blender\] \(look\|expr\|done\)" output/perform/render.log
+          SRC="-loglevel error -y -framerate 12 -i output/perform/frames/frame_%04d.png"
+          ffmpeg $SRC -c:v libx264 -preset slow -tune animation -crf 18 -pix_fmt yuv420p -movflags +faststart output/perform/preview.mp4
+          for crf in 36 42 48 54 60; do
+            ffmpeg $SRC -vf scale=400:500:flags=lanczos -c:v libaom-av1 -crf $crf -b:v 0 -cpu-used 3 -pix_fmt yuv420p -movflags +faststart output/perform/tiny.mp4
+            if [ $(stat -c%s output/perform/tiny.mp4) -le 22000 ]; then break; fi
+          done
+          echo "used crf $crf"
+          python scripts/b64dump.py output/perform/tiny.mp4 perform_video
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perform
+          path: |
+            output/perform/preview.mp4
+            output/perform/render.log
