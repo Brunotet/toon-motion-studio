@@ -1,0 +1,32 @@
+
+== character file licence
+{"version": "", "author": "VRoid", "contactInformation": "", "reference": "", "title": "AvatarSample_C", "texture": 24, "allowedUserName": "Everyone", "violentUssageName": "Allow", "sexualUssageName": "Allow", "commercialUssageName": "Allow", "otherPermissionUrl": "", "licenseName": "Other", "otherLicenseUrl": ""}
+
+== pixiv help
+ - β Ver AvatarSample_1 https://vroid.pixiv.help/hc/en-us/articles/360012381793-%CE%B2-Ver-AvatarSample-1
+ - β Ver AvatarSample_3 https://vroid.pixiv.help/hc/en-us/articles/360014900113-%CE%B2-Ver-AvatarSample-3
+ - β Ver AvatarSample_2 https://vroid.pixiv.help/hc/en-us/articles/360014900273-%CE%B2-Ver-AvatarSample-2
+ - β Ver AvatarSample_4 https://vroid.pixiv.help/hc/en-us/articles/360014900233-%CE%B2-Ver-AvatarSample-4
+ BODY of β Ver AvatarSample_1 : （The left side is the Darkness version） ■ β Ver AvatarSample_1's profile ・First-year high school student The girl appearing in VRoid Studio's main visual as a sample model. Her bob and hairpin in the shape of a P are her trademarks. PE is her favorite subject, but she's weak at math. She loves the sweet tamagoyaki that her older sister prepares for her. ・ Sendagaya Shino is her older sister. ・ Sakurada Fumiriya is her cousin. ・ β Ver AvatarSample_1's page on VRoid Hub ■ CC License The CC license* for this model is CC0. This model can be edited and used freely. Copyright is waived, and there is no particular limit when using them. (However, please refrain from doing anything that might harm or disturb other people.) To the extent possible under law, pixiv Inc. has waived all copyright and related or neighboring rights to this model. This work is published from: Japan. * CC license: Creative Commons license. Please see the details below (external website). About CC0: http://creativecommons.org/publicdomain/zero/1.0/ CC0 FAQ: https://creativecommons.jp/sciencecommons/cc0-faq/ Darkness v
+ BODY of β Ver AvatarSample_3 : ■ β Ver AvatarSample_3 Silver hair and blue mesh, β Ver AvatarSample_3's most prominent feature are her odd-colored eyes: green on the right, blue on the left! She's cool and energetic, and at the same time she's quite caring. She's very good at dancing and singing, and dreams of becoming a world-renowned star. Her cyber cat ears are electronic voice catchers. Birthday: November 30th Sign: Sagittarius β Ver AvatarSample_3's page on VRoid Hub ■ CC License The CC license* for this model is CC0. This model can be edited and used freely. Copyright is waived, and there is no particular limit when using them. (However, please refrain from doing anything that might harm or disturb other people.) To the extent possible under law, pixiv Inc. has waived all copyright and related or neighboring rights to this model. This work is published from: Japan. * CC license: Creative Commons license. Please see the details below (external website). About CC0: http://creativecommons.org/publicdomain/zero/1.0/ CC0 FAQ: https://creativecommons.jp/sciencecommons/cc0-faq/
+
+== youtube monetization
+  ... 25: We’re making a minor update to our “repetitious content” policy to better clarify this includes content that is repetitive or mass-produced. We are also renaming this policy from “repetitious content” to “inauthentic content.” This type of content has always been ineligible for monetization under our existing policies, where creators are rewarded for original and authentic content. T ...
+  ...  your original creation. If you borrow content from someone else, you need to change it significantly to make it your own. Not be mass-produced, generic, repetitive, or manipulative. It should be made for the enjoyment or education of viewers, rather than for the sole purpose of getting views. Our reviewers will check your channel and content against our policies. Since they can’t check  ...
+
+== partner program
+  ... tified in the Earn area of YouTube Studio. You’ll get an email once you’ve met either of the below eligibility thresholds. 1. Get 1,000 subscribers with 4,000 qualified watch hours in the last 12 months, or 2. Get 1,000 subscribers with 10 million qualified Shorts views in the last 90 days. Keep in mind that any qualified watch hours from Shorts views in the Shorts Feed won’t count towar ...
+
+== github actions terms
+  ... rs (for example, don't use Actions as a content delivery network or as part of a serverless application); or If using GitHub-hosted runners, any other activity unrelated to the production, testing, deployment, or publication of the software project associated with the repository where GitHub Actions are used. In order to prevent violations of these limitations and abuse of GitHub Actions, GitHub may monitor your use of GitHub Actions. Misuse of GitHub Actions may result in te ...
+
+== voice licence
+  ... ---
+license: apache-2.0
+language:
+- en
+base_model:
+- yl4579/StyleTTS2-LJSpeech
+pipeline_tag: text-to-speech
+---
+**Kokoro** i ...
