@@ -1,0 +1,68 @@
+name: research
+on:
+  push:
+    paths: [".github/workflows/research.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Read the licence and policy sources
+        run: |
+          cat > r.py << 'EOF'
+          import html, json, re, struct, urllib.request
+          UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)", "Accept-Language": "en"}
+          out = []
+          def say(*a): out.append(" ".join(str(x) for x in a))
+          def get(url):
+              with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+                  return r.read()
+          def text(h):
+              h = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", " ", h)
+              h = re.sub(r"(?s)<[^>]+>", " ", h)
+              return re.sub(r"\s+", " ", html.unescape(h)).strip()
+          def page(url): return text(get(url).decode("utf-8", "replace"))
+          def around(body, pattern, n=2, width=260):
+              last, found = -10**9, 0
+              for m in re.finditer(pattern, body, re.I):
+                  if m.start() - last < width: continue
+                  last, found = m.start(), found + 1
+                  say("  ...", body[max(0, m.start() - width // 2): m.start() + width], "...")
+                  if found >= n: break
+          def section(title, fn):
+              say("\n==", title)
+              try: fn()
+              except Exception as e: say("  FAILED:", type(e).__name__, str(e)[:100])
+          def model():
+              b = get("https://raw.githubusercontent.com/madjin/vrm-samples/e16eb187100149a315ad92c3c9968f1d5baa6c7d/vroid/stable/AvatarSample_C.vrm")
+              n = struct.unpack("<I", b[12:16])[0]
+              say(json.dumps(json.loads(b[20:20 + n])["extensions"]["VRM"]["meta"], ensure_ascii=False))
+          def pixiv():
+              j = json.loads(get("https://vroid.pixiv.help/api/v2/help_center/articles/search.json?query=AvatarSample&locale=en-us"))
+              hits = j.get("results", [])[:4]
+              for a in hits: say(" -", a["title"], a["html_url"])
+              for a in hits[:2]:
+                  say(" BODY of", a["title"], ":", text(a.get("body") or "")[:1100])
+          def youtube():
+              around(page("https://support.google.com/youtube/answer/1311392?hl=en"), r"inauthentic|mass.produced", 3)
+          def ypp():
+              around(page("https://support.google.com/youtube/answer/72851?hl=en"), r"1,000 subscribers", 2)
+          def github():
+              around(page("https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features"), r"unrelated to the production", 1, 320)
+          def kokoro():
+              around(get("https://huggingface.co/hexgrad/Kokoro-82M/raw/main/README.md").decode("utf-8", "replace"), r"license: |apache", 1, 120)
+          for title, fn in (("character file licence", model), ("pixiv help", pixiv), ("youtube monetization", youtube),
+                            ("partner program", ypp), ("github actions terms", github), ("voice licence", kokoro)):
+              section(title, fn)
+          open("report.txt", "w").write("\n".join(out)[:7500])
+          EOF
+          python3 r.py
+          mkdir /tmp/r && cp report.txt /tmp/r/ && cd /tmp/r
+          git init -q -b reports && git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "report"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" reports
