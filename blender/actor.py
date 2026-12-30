@@ -44,21 +44,25 @@ def lookup(objs, doc, name, preset):
 
 
 def arm_pose(gesture, side, out, front, t):
-    """(upper arm direction, forearm direction, palm direction) or Nones for a resting arm."""
+    """(upper arm, forearm, palm) directions, or Nones for a resting arm.
+
+    A vertical video is narrow, so hands stay in front of the body: little or no `out`.
+    """
     if gesture == "explain":
-        return out * 0.2 - UP * 0.93 + front * 0.25, out * 0.15 + front * 0.9 + UP * (0.08 * math.sin(6 * t) - 0.12), UP
+        fore = front * 0.8 - out * 0.12 + UP * (0.38 + 0.08 * math.sin(6 * t))
+        return out * 0.12 - UP * 0.96 + front * 0.22, fore, UP
     if gesture == "shrug":
-        return out * 0.25 - UP * 0.95 + front * 0.1, out * 0.45 + front * 0.8 + UP * 0.15, UP
+        return out * 0.15 - UP * 0.97 + front * 0.12, out * 0.3 + front * 0.75 + UP * 0.5, UP
     if side == "right":
         if gesture == "wave":
-            swing = 0.06 + 0.22 * math.sin(10.7 * t)
-            return out * 0.3 - UP * 0.9 + front * 0.3, UP * 0.9 + out * swing + front * 0.4, front
+            swing = -0.14 + 0.18 * math.sin(10.7 * t)
+            return out * 0.14 - UP * 0.93 + front * 0.34, UP * 0.9 + out * swing + front * 0.4, front
         if gesture == "point":
-            return out * 0.2 - UP * 0.85 + front * 0.45, UP * 0.8 + front * 0.6, front
-        if gesture == "think":
-            return front * 0.55 - UP * 0.83 + out * 0.06, UP * 0.9 - out * 0.45 + front * 0.05, -front
+            return out * 0.1 - UP * 0.88 + front * 0.46, UP * 0.8 + front * 0.55 - out * 0.15, front
+        if gesture == "think":   # hand under the chin, never across the face
+            return front * 0.45 - UP * 0.89 + out * 0.08, UP * 0.55 - out * 0.78 + front * 0.28, UP
         if gesture == "present":
-            return out * 0.28 - UP * 0.9 + front * 0.3, out * 0.35 + front * 0.9 + UP * 0.1, UP
+            return out * 0.12 - UP * 0.92 + front * 0.36, out * 0.05 + front * 0.7 + UP * 0.6, UP
     return None, None, None
 
 
@@ -71,7 +75,7 @@ def pose_arm(rig, side, out, front, gesture, weight, t):
     rig.aim(side + "UpperArm", side + "LowerArm", rest_upper.slerp(upper.normalized(), weight))
     fore = fore.normalized()
     if fore.z > 0.3:      # raise through the front so the hand never swings out of frame
-        mid = (out * 0.2 + front * 0.98).normalized()
+        mid = (out * 0.05 + front * 0.99).normalized()
         now = rest_fore.slerp(mid, weight * 2) if weight < 0.5 else mid.slerp(fore, weight * 2 - 1)
     else:
         now = rest_fore.slerp(fore, weight)
@@ -134,7 +138,7 @@ def main():
         rig.reset()
         pf.sway_hair(arm, front, t)
         sway = math.sin(2 * math.pi * t / 3.4)
-        yaw = {"left": 0.3, "right": -0.3}.get(shot, 0.08) + 0.03 * sway
+        yaw = {"left": 0.22, "right": -0.22}.get(shot, 0.08) + 0.03 * sway
         rig.move("hips", left * (0.012 * sway))
         rig.turn("spine", Quaternion(front, 0.025 * sway))
         if "chest" in bones:
