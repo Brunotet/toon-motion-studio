@@ -1,0 +1,95 @@
+name: story-test
+on:
+  push:
+    paths: ["blender/stage.py", "src/tms/story.py", "examples/stories/**", ".github/workflows/story-test.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: story-test
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Screenplay, narrator and captions
+        run: |
+          python -m venv /tmp/voice
+          /tmp/voice/bin/pip install -q kokoro-onnx soundfile
+          mkdir -p models
+          M=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          curl -fsSL -o models/kokoro-v1.0.onnx $M/kokoro-v1.0.onnx
+          curl -fsSL -o models/voices-v1.0.bin $M/voices-v1.0.bin
+          PYTHONPATH=src /tmp/voice/bin/python -m tms.story plan examples/stories/dschahan.txt --screenplay examples/stories/dschahan.screenplay.json --out output/story
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: output/story
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: System libraries and Blender
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1 > /dev/null
+          pip install -q "bpy==4.5.3"
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: output/story
+      - name: Render this share of the frames
+        run: |
+          PYTHONPATH=src python -m tms.story fetch
+          PYTHONPATH=src python blender/stage.py --job output/story/job.json --shard ${{ matrix.shard }} --shards 6 > render.log 2>&1 || { tail -n 40 render.log; exit 1; }
+          grep "\[stage\]" render.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.shard }}
+          path: output/story/frames
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: output/story
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: output/story/frames
+      - name: Cut the film
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg fonts-dejavu-core > /dev/null
+          PYTHONPATH=src python -m tms.story assemble --out output/story
+      - name: Publish to the films branch
+        run: |
+          mkdir /tmp/r && cp output/story/film.mp4 output/story/sheet.jpg /tmp/r/ && cd /tmp/r
+          git init -q -b films && git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "story film"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" films
