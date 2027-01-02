@@ -1,0 +1,93 @@
+name: hero
+on:
+  push:
+    paths: ["blender/hero.py", ".github/workflows/hero.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hero
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Blender
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1 > /dev/null
+          pip install -q "bpy==4.5.3"
+      - name: Avatar, motions, sky
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > fetch.py << 'EOF'
+          import json, os, urllib.request
+          API = "https://api.github.com/repos/microsoft/Microsoft-Rocketbox/contents/Assets/"
+          HEAD = {"Authorization": "Bearer " + os.environ["GH_TOKEN"], "User-Agent": "tms"}
+          def ls(path):
+              return json.load(urllib.request.urlopen(urllib.request.Request(API + path, headers=HEAD), timeout=120))
+          for sub in ("Export", "Textures"):
+              os.makedirs("assets/avatar/" + sub, exist_ok=True)
+              for item in ls("Avatars/Adults/Male_Adult_08/" + sub):
+                  if "facial" not in item["name"] and "specular" not in item["name"]:
+                      urllib.request.urlretrieve(item["download_url"], f"assets/avatar/{sub}/{item['name']}")
+          clips = [c for c in ls("Animations/all_animations_max_motextr_static") if c["name"].startswith("m_")]
+          chosen = next(c for word in ("cheer", "excited", "laugh", "angry", "gestic") for c in clips
+                        if word in c["name"].lower())
+          urllib.request.urlretrieve(chosen["download_url"], "assets/gesture.fbx")
+          print("gesture clip:", chosen["name"])
+          EOF
+          python fetch.py
+          python scripts/get_mocap.py --clip 02_01 --start 0.1 --seconds 3.1 --out output/mocap
+          curl -fsSL -o assets/sky.hdr https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr || echo "no sky file, using plain colour"
+      - name: Render
+        run: |
+          PYTHONPATH=src python blender/hero.py --avatar assets/avatar --walk output/mocap/cmu_02_01.bvh --gesture assets/gesture.fbx --sky assets/sky.hdr --out output/hero --shard ${{ matrix.shard }} --shards 4 > render.log 2>&1 || { grep -v "^Fra:" render.log | tail -n 40; exit 1; }
+          grep -E "\[hero\]|tms-blender\] (mesh|retarget)" render.log | head -n 20 | tee log-${{ matrix.shard }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.shard }}
+          path: output/hero
+      - uses: actions/upload-artifact@v4
+        if: matrix.shard == 0
+        with:
+          name: log
+          path: log-0.txt
+
+  cut:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: frames
+      - uses: actions/download-artifact@v4
+        with:
+          name: log
+          path: .
+      - name: Cut and publish
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg > /dev/null
+          mkdir r
+          ffmpeg -loglevel error -y -framerate 24 -i frames/frame_%05d.png -vf scale=1280:720:flags=lanczos -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart r/proof.mp4
+          ffmpeg -loglevel error -y -i r/proof.mp4 -vf "select='not(mod(n\,16))',scale=400:-2,tile=3x3" -frames:v 1 -q:v 4 r/sheet.jpg
+          cp log-0.txt r/log.txt
+          cd r && git init -q -b proof && git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "proof shot"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" proof
