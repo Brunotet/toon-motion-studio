@@ -1,0 +1,9 @@
+[tms-blender] mesh m014_hipoly_81_bones_opacity: dims=(1.348, 0.339, 1.826) scale=(1.0, 1.0, 1.0) parent=Bip01 verts=3907
+[hero] body m014_hipoly_81_bones_opacity, 3907 verts, groups 80
+[hero] walk mapping: Hips->Bip01 Pelvis, Neck->Bip01 Neck, Head->Bip01 Head, LowerBack->Bip01 Spine, Spine->Bip01 Spine1, Spine1->Bip01 Spine2, LeftHand->Bip01 L Hand, LeftForeArm->Bip01 L Forearm, LeftArm->Bip01 L UpperArm, LeftShoulder->Bip01 L Clavicle, LeftUpLeg->Bip01 L Thigh, LeftLeg->Bip01 L Calf, LeftFoot->Bip01 L Foot, LeftToeBase->Bip01 L Toe0, RightHand->Bip01 R Hand, RightForeArm->Bip01 R Forearm, RightArm->Bip01 R UpperArm, RightShoulder->Bip01 R Clavicle, RightUpLeg->Bip01 R Thigh, RightLeg->Bip01 R Calf, RightFoot->Bip01 R Foot, RightToeBase->Bip01 R Toe0
+[tms-blender] retarget yaw alignment 0.0 deg
+[tms-blender] retarget rest correction (deg): LeftArm=44, LeftForeArm=51, LeftHand=51, LeftUpLeg=17, LeftLeg=19, RightArm=44, RightForeArm=51, RightHand=51, RightUpLeg=17, RightLeg=19
+[tms-blender] retarget: target hips bone Bip01 Pelvis, rest head (0.0, 0.0, 0.895), ground 0.035, height 1.528, bones in order 80
+[tms-blender] retarget: source height 1.462, scale k=1.045, source ground 0.021
+[hero] gesture frames 1-740, ratio 1.00
+[hero] shard 0/4 done
